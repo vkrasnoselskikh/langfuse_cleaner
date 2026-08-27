@@ -72,14 +72,14 @@ def test_max_traces_aborts_before_deletion() -> None:
         ]
     )
 
-    with pytest.raises(RuntimeError, match="превышает"):
+    with pytest.raises(RuntimeError, match="exceeding"):
         TraceCleaner(client).run(execute=True, max_traces=1, now=NOW)
 
     assert client.deleted == []
 
 
 def test_timestamp_without_timezone_is_rejected() -> None:
-    with pytest.raises(LangfuseApiError, match="часовой пояс"):
+    with pytest.raises(LangfuseApiError, match="no timezone"):
         parse_langfuse_timestamp("2026-01-01T00:00:00")
 
 
@@ -96,8 +96,8 @@ def test_progress_wraps_scan_and_delete(monkeypatch) -> None:
     TraceCleaner(client).run(execute=True, now=NOW, show_progress=True)
 
     assert [call["desc"] for call in progress_calls] == [
-        "Поиск старых traces",
-        "Удаление traces",
+        "Finding old traces",
+        "Deleting traces",
     ]
     assert progress_calls[0]["disable"] is False
     assert progress_calls[1]["total"] == 1

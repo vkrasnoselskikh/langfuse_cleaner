@@ -81,15 +81,15 @@ class LangfuseClient:
             data = payload.get("data")
             meta = payload.get("meta")
             if not isinstance(data, list) or not isinstance(meta, dict):
-                raise LangfuseApiError("Langfuse вернул ответ без корректных data/meta")
+                raise LangfuseApiError("Langfuse returned a response without valid data/meta")
 
             for item in data:
                 if not isinstance(item, dict):
-                    raise LangfuseApiError("Langfuse вернул некорректный элемент trace")
+                    raise LangfuseApiError("Langfuse returned an invalid trace item")
                 trace_id = item.get("id")
                 timestamp = item.get("timestamp")
                 if not isinstance(trace_id, str) or not isinstance(timestamp, str):
-                    raise LangfuseApiError("У trace отсутствует строковый id или timestamp")
+                    raise LangfuseApiError("Trace is missing a string id or timestamp")
                 name = item.get("name")
                 yield TraceSummary(
                     id=trace_id,
@@ -99,7 +99,7 @@ class LangfuseClient:
 
             total_pages = meta.get("totalPages")
             if not isinstance(total_pages, int):
-                raise LangfuseApiError("Langfuse не вернул meta.totalPages")
+                raise LangfuseApiError("Langfuse did not return meta.totalPages")
             if page >= total_pages or not data:
                 break
             page += 1
@@ -109,11 +109,11 @@ class LangfuseClient:
         try:
             response = self.session.delete(url, timeout=self.timeout_seconds)
         except requests.RequestException as exc:
-            raise LangfuseApiError(f"Ошибка сети при удалении trace {trace_id}: {exc}") from exc
+            raise LangfuseApiError(f"Network error while deleting trace {trace_id}: {exc}") from exc
 
         if response.status_code == 404:
             return False
-        self._raise_for_status(response, context=f"удаление trace {trace_id}")
+        self._raise_for_status(response, context=f"deleting trace {trace_id}")
         return True
 
     def _get_json(self, path: str, *, params: dict[str, Any]) -> dict[str, Any]:
@@ -121,14 +121,14 @@ class LangfuseClient:
         try:
             response = self.session.get(url, params=params, timeout=self.timeout_seconds)
         except requests.RequestException as exc:
-            raise LangfuseApiError(f"Ошибка сети при запросе {path}: {exc}") from exc
-        self._raise_for_status(response, context=f"запрос {path}")
+            raise LangfuseApiError(f"Network error while requesting {path}: {exc}") from exc
+        self._raise_for_status(response, context=f"requesting {path}")
         try:
             payload = response.json()
         except ValueError as exc:
-            raise LangfuseApiError("Langfuse вернул невалидный JSON") from exc
+            raise LangfuseApiError("Langfuse returned invalid JSON") from exc
         if not isinstance(payload, dict):
-            raise LangfuseApiError("Langfuse вернул JSON неожиданного типа")
+            raise LangfuseApiError("Langfuse returned JSON of an unexpected type")
         return payload
 
     @staticmethod

@@ -12,25 +12,25 @@ from .config import ConfigurationError, Settings
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="langfuse-cleaner",
-        description="Удаляет трейсы Langfuse старше заданного количества дней.",
+        description="Delete Langfuse traces older than the configured number of days.",
     )
     parser.add_argument(
         "--execute",
         action="store_true",
-        help="выполнить удаление; без флага работает dry-run",
+        help="perform deletion; without this flag the command runs in dry-run mode",
     )
-    parser.add_argument("--days", type=int, help="переопределить срок хранения в днях")
+    parser.add_argument("--days", type=int, help="override the retention period in days")
     parser.add_argument(
         "--max-traces",
         type=int,
-        help="не начинать удаление, если найдено больше указанного числа traces",
+        help="abort before deletion if more than this many traces are found",
     )
     parser.add_argument(
         "--no-progress",
         action="store_true",
-        help="отключить progress bar, например при записи вывода в cron-лог",
+        help="disable progress bars, for example when writing output to a cron log",
     )
-    parser.add_argument("--verbose", action="store_true", help="подробные логи")
+    parser.add_argument("--verbose", action="store_true", help="enable verbose logging")
     return parser
 
 
@@ -46,9 +46,9 @@ def main(argv: list[str] | None = None) -> int:
         settings = Settings.from_env()
         retention_days = args.days if args.days is not None else settings.retention_days
         if retention_days <= 0:
-            raise ConfigurationError("--days должен быть больше нуля")
+            raise ConfigurationError("--days must be greater than zero")
         if args.max_traces is not None and args.max_traces <= 0:
-            raise ConfigurationError("--max-traces должен быть больше нуля")
+            raise ConfigurationError("--max-traces must be greater than zero")
 
         client = LangfuseClient(
             host=settings.host,
@@ -69,19 +69,19 @@ def main(argv: list[str] | None = None) -> int:
     cutoff = report.cutoff.isoformat().replace("+00:00", "Z")
     if not args.execute:
         logger.info(
-            "DRY-RUN: найдено %d traces старше %s. Для удаления добавьте --execute.",
+            "DRY-RUN: found %d traces older than %s. Add --execute to delete them.",
             report.candidates,
             cutoff,
         )
         if report.skipped_not_expired:
             logger.warning(
-                "Пропущено %d traces, timestamp которых не старше границы.",
+                "Skipped %d traces whose timestamp is not older than the cutoff.",
                 report.skipped_not_expired,
             )
         return 0
 
     logger.info(
-        "Готово: кандидатов=%d, удалено=%d, уже отсутствовало=%d, ошибок=%d.",
+        "Completed: candidates=%d, deleted=%d, already missing=%d, failures=%d.",
         report.candidates,
         report.deleted,
         report.already_missing,

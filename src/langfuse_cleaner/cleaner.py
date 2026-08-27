@@ -23,16 +23,16 @@ def parse_langfuse_timestamp(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(normalized)
     except ValueError as exc:
-        raise LangfuseApiError(f"Некорректный timestamp у trace: {value!r}") from exc
+        raise LangfuseApiError(f"Trace has an invalid timestamp: {value!r}") from exc
     if parsed.tzinfo is None:
-        raise LangfuseApiError(f"Timestamp trace не содержит часовой пояс: {value!r}")
+        raise LangfuseApiError(f"Trace timestamp has no timezone: {value!r}")
     return parsed.astimezone(UTC)
 
 
 class TraceCleaner:
     def __init__(self, client: LangfuseClient, retention_days: int = 90) -> None:
         if retention_days <= 0:
-            raise ValueError("retention_days должен быть больше нуля")
+            raise ValueError("retention_days must be greater than zero")
         self.client = client
         self.retention_days = retention_days
 
@@ -46,16 +46,16 @@ class TraceCleaner:
     ) -> CleanupReport:
         current_time = now or datetime.now(UTC)
         if current_time.tzinfo is None:
-            raise ValueError("now должен содержать часовой пояс")
+            raise ValueError("now must include timezone information")
         cutoff = current_time.astimezone(UTC) - timedelta(days=self.retention_days)
         report = CleanupReport(cutoff=cutoff)
 
-        # Полностью читаем snapshot до первого DELETE: иначе страницы сдвинутся.
+        # Read the complete snapshot before the first DELETE so pagination cannot shift.
         candidates: list[TraceSummary] = []
         seen_ids: set[str] = set()
         traces = tqdm(
             self.client.iter_traces_older_than(cutoff),
-            desc="Поиск старых traces",
+            desc="Finding old traces",
             unit="trace",
             dynamic_ncols=True,
             disable=not show_progress,
@@ -72,15 +72,15 @@ class TraceCleaner:
         report.candidates = len(candidates)
         if max_traces is not None and report.candidates > max_traces:
             raise RuntimeError(
-                f"Найдено {report.candidates} traces, что превышает --max-traces={max_traces}. "
-                "Удаление не начато."
+                f"Found {report.candidates} traces, exceeding --max-traces={max_traces}. "
+                "Deletion has not started."
             )
         if not execute:
             return report
 
         traces_to_delete = tqdm(
             candidates,
-            desc="Удаление traces",
+            desc="Deleting traces",
             unit="trace",
             total=len(candidates),
             dynamic_ncols=True,

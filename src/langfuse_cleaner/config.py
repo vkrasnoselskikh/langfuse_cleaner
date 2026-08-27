@@ -14,9 +14,9 @@ def _positive_int(name: str, value: str) -> int:
     try:
         parsed = int(value)
     except ValueError as exc:
-        raise ConfigurationError(f"{name} должен быть целым числом") from exc
+        raise ConfigurationError(f"{name} must be an integer") from exc
     if parsed <= 0:
-        raise ConfigurationError(f"{name} должен быть больше нуля")
+        raise ConfigurationError(f"{name} must be greater than zero")
     return parsed
 
 
@@ -24,9 +24,9 @@ def _positive_float(name: str, value: str) -> float:
     try:
         parsed = float(value)
     except ValueError as exc:
-        raise ConfigurationError(f"{name} должен быть числом") from exc
+        raise ConfigurationError(f"{name} must be a number") from exc
     if parsed <= 0:
-        raise ConfigurationError(f"{name} должен быть больше нуля")
+        raise ConfigurationError(f"{name} must be greater than zero")
     return parsed
 
 
@@ -54,11 +54,13 @@ class Settings:
             if not value
         ]
         if missing:
-            raise ConfigurationError("Не заданы обязательные переменные: " + ", ".join(missing))
+            raise ConfigurationError(
+                "Required environment variables are missing: " + ", ".join(missing)
+            )
 
         host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").strip().rstrip("/")
         if not host.startswith(("http://", "https://")):
-            raise ConfigurationError("LANGFUSE_HOST должен начинаться с http:// или https://")
+            raise ConfigurationError("LANGFUSE_HOST must start with http:// or https://")
 
         retention_days = _positive_int(
             "LANGFUSE_RETENTION_DAYS", os.getenv("LANGFUSE_RETENTION_DAYS", "90")
