@@ -1,24 +1,40 @@
 # Langfuse Trace Cleaner
 
-Небольшая утилита на Python, которая находит трейсы Langfuse старше заданного срока и удаляет их через Public API.
+A small Python utility that finds Langfuse traces older than a configured retention period and deletes them through the Langfuse Public API.
 
-По умолчанию включён безопасный режим **dry-run**: программа только показывает, сколько трейсов найдено. Реальное удаление начинается только с флагом `--execute`.
+The cleaner runs in **dry-run mode by default**. It only performs irreversible deletion when the `--execute` flag is provided.
 
-## Требования
+## Features
 
-- Python 3.11+
-- Public Key и Secret Key проекта Langfuse
+- 90-day retention period by default, configurable through `.env` or CLI arguments.
+- Safe dry-run mode.
+- Server-side timestamp filtering and paginated trace discovery.
+- Separate `tqdm` progress bars for discovery and deletion.
+- Automatic retries for HTTP `429` and `5xx` responses.
+- System certificate store support through `truststore`.
+- Optional safety limit that prevents unexpectedly large deletion runs.
 
-## Установка
+## Requirements
+
+- Python 3.11 or newer.
+- [uv](https://docs.astral.sh/uv/).
+- A Langfuse project Public Key and Secret Key.
+
+## Quick start
+
+Install the project and development environment:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+uv sync
+```
+
+Create the local configuration file:
+
+```bash
 cp .env.example .env
 ```
 
-Заполните `.env`:
+Add your Langfuse credentials to `.env`:
 
 ```dotenv
 LANGFUSE_HOST=https://cloud.langfuse.com
@@ -27,75 +43,113 @@ LANGFUSE_SECRET_KEY=sk-lf-...
 LANGFUSE_RETENTION_DAYS=90
 ```
 
-Для self-hosted установки укажите адрес своего экземпляра, например `https://langfuse.example.com`.
+For a self-hosted deployment, set `LANGFUSE_HOST` to the URL of your Langfuse instance, for example `https://langfuse.example.com`.
 
-## Запуск
+## Usage
 
-Сначала проверьте список без удаления:
-
-```bash
-langfuse-cleaner
-```
-
-Эквивалентный запуск без установленной консольной команды:
+Run a dry-run first. This discovers expired traces without deleting anything:
 
 ```bash
-python -m langfuse_cleaner
+uv run langfuse-cleaner
 ```
 
-Удалите найденные трейсы:
+Delete the discovered traces:
 
 ```bash
-langfuse-cleaner --execute
+uv run langfuse-cleaner --execute
 ```
 
-Во время работы отображаются два progress bar: поиск старых трейсов и удаление.
-Если вывод направляется в cron-лог, индикаторы можно отключить:
+The module entry point is also available:
 
 ```bash
-langfuse-cleaner --execute --no-progress
+uv run python -m langfuse_cleaner --execute
 ```
 
-Переопределить срок хранения для одного запуска:
+Override the retention period for a single run:
 
 ```bash
-langfuse-cleaner --days 120 --execute
+uv run langfuse-cleaner --days 120 --execute
 ```
 
-Ограничить максимально допустимое число удалений за один запуск:
+Prevent deletion when the number of candidates is unexpectedly high:
 
 ```bash
-langfuse-cleaner --max-traces 5000 --execute
+uv run langfuse-cleaner --max-traces 5000 --execute
 ```
 
-Если кандидатов окажется больше, программа завершится до первого удаления.
+If more than 5,000 candidates are found, the command exits before deleting the first trace.
 
-## Периодический запуск через cron
+Disable progress bars when redirecting output to a log file:
 
-Например, ежедневно в 03:15:
+```bash
+uv run langfuse-cleaner --execute --no-progress
+```
+
+View all CLI options:
+
+```bash
+uv run langfuse-cleaner --help
+```
+
+## Configuration
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud or self-hosted base URL. |
+| `LANGFUSE_PUBLIC_KEY` | Required | Langfuse project Public Key used as the Basic Auth username. |
+| `LANGFUSE_SECRET_KEY` | Required | Langfuse project Secret Key used as the Basic Auth password. |
+| `LANGFUSE_RETENTION_DAYS` | `90` | Delete traces strictly older than this number of days. |
+| `LANGFUSE_PAGE_SIZE` | `100` | Number of traces requested per API page. |
+| `LANGFUSE_TIMEOUT_SECONDS` | `30` | Timeout for each HTTP request. |
+
+CLI arguments such as `--days` take precedence over their environment-file equivalents.
+
+## Scheduled execution with cron
+
+The following example runs the cleaner every day at 03:15. Replace both paths with the paths used on your system:
 
 ```cron
-15 3 * * * cd /path/to/CleanerLangfuse && /path/to/CleanerLangfuse/.venv/bin/langfuse-cleaner --execute >> cleaner.log 2>&1
+15 3 * * * /path/to/uv run --project /path/to/CleanerLangfuse langfuse-cleaner --execute --no-progress >> /path/to/CleanerLangfuse/cleaner.log 2>&1
 ```
 
-## Безопасность
+Always run a manual dry-run and review its result before enabling scheduled deletion.
 
-- Файл `.env` исключён из Git.
-- Удаляются только трейсы с `timestamp` строго меньше рассчитанной границы.
-- Сначала загружается полный снимок ID, и только потом начинается удаление. Поэтому удаление не сдвигает постраничную выдачу.
-- Сетевые ошибки `429` и `5xx` автоматически повторяются с задержкой.
-- Поиск и удаление отображаются отдельными progress bar через `tqdm`.
-- HTTPS использует системное хранилище сертификатов через `truststore`;
-  инъекция в `ssl` выполняется до импорта `requests/urllib3`.
-- Ошибка удаления одного трейса не останавливает обработку остальных; команда возвращает ненулевой код.
+## Safety behavior
 
-## Совместимость Langfuse
+- `.env` is excluded from Git.
+- A trace is eligible only when its `timestamp` is strictly earlier than the calculated cutoff.
+- The complete snapshot of candidate IDs is collected before the first deletion. Deleting a trace therefore cannot shift pagination and cause other traces to be skipped.
+- Duplicate trace IDs returned by the API are ignored.
+- A trace that disappears between discovery and deletion is treated as already deleted, not as an error.
+- A failure for one trace does not stop the remaining deletions, but the command returns a non-zero exit code.
+- `truststore.inject_into_ssl()` runs before `requests` and `urllib3` are imported, so HTTPS uses the operating system certificate store.
 
-Утилита использует `GET /api/public/traces` и `DELETE /api/public/traces/{traceId}` с Basic Auth. В актуальной OpenAPI-схеме Langfuse Cloud endpoint чтения traces помечен как deprecated для перехода с v3 на v4 и заявлен к удалению 16 ноября 2026 года. Для self-hosted v3 он продолжает работать; после обновления до v4 потребуется заменить механизм получения списка trace ID.
+## Langfuse compatibility
 
-## Тесты
+The cleaner uses these Basic Auth Public API endpoints:
+
+- `GET /api/public/traces`
+- `DELETE /api/public/traces/{traceId}`
+
+In the current Langfuse Cloud OpenAPI specification, the trace-list endpoint is deprecated as part of the Langfuse v3-to-v4 transition and is scheduled for removal on November 16, 2026. The endpoint remains available on self-hosted Langfuse v3. After upgrading to Langfuse v4, the trace discovery implementation will need to be migrated to the supported observations API.
+
+## Development
+
+Install the project with development dependencies:
 
 ```bash
-pip install -e '.[dev]'
-pytest
+uv sync --extra dev
+```
+
+Run the test suite:
+
+```bash
+uv run pytest
+```
+
+Run linting and formatting checks:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
 ```
