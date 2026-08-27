@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "langfuse-trace-cleaner"
+version = "0.1.0"
+description = "Safely delete Langfuse traces older than a configured retention period"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "python-dotenv>=1.0,<2",
+  "requests>=2.32,<3",
+  "tqdm>=4.67,<5",
+  "truststore>=0.10,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "ruff>=0.12,<1",
+]
+
+[project.scripts]
+langfuse-cleaner = "langfuse_cleaner.bootstrap:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/langfuse_cleaner"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
